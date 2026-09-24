@@ -149,6 +149,13 @@ local servers = {
   },
 }
 
+-- Mason installs gopls with `go install` and the node-based servers with npm,
+-- so on a machine without those toolchains the install retries and fails on
+-- every startup. Drop them instead; the rest ship as prebuilt binaries.
+for server, toolchain in pairs { gopls = 'go', pyright = 'node', ts_ls = 'node' } do
+  if vim.fn.executable(toolchain) == 0 then servers[server] = nil end
+end
+
 vim.pack.add {
   gh 'neovim/nvim-lspconfig',
   gh 'mason-org/mason.nvim',
@@ -184,12 +191,10 @@ for name, server in pairs(servers) do
   vim.lsp.enable(name)
 end
 
-require('roslyn').setup {}
-
-vim.lsp.config('roslyn', {
-  cmd_env = {
-    DOTNET_ROOT = '/opt/homebrew/opt/dotnet/libexec',
-  },
-})
+local dotnet_root = '/opt/homebrew/opt/dotnet/libexec'
+if vim.uv.fs_stat(dotnet_root) then
+  require('roslyn').setup {}
+  vim.lsp.config('roslyn', { cmd_env = { DOTNET_ROOT = dotnet_root } })
+end
 
 -- vim: ts=2 sts=2 sw=2 et

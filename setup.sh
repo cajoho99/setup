@@ -152,6 +152,7 @@ if has_section dotfiles; then
   link "$DOTFILES/tmux"              "$HOME/.config/tmux"
   link "$DOTFILES/ghostty"           "$HOME/.config/ghostty"
   link "$DOTFILES/aerospace"         "$HOME/.config/aerospace"
+  link "$DOTFILES/tmux-sessionizer"  "$HOME/.config/tmux-sessionizer"
 
   bold "Installing scripts to ~/.local/bin"
   run mkdir -p "$HOME/.local/bin"

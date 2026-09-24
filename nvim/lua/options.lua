@@ -77,6 +77,21 @@ vim.o.confirm = true
 
 vim.o.termguicolors = true
 
+-- No clipboard tool exists inside a container or over ssh, so route the system
+-- register through OSC 52 to whichever terminal is actually on screen. Reading
+-- back via OSC 52 is refused by most terminals, so paste falls back to the
+-- unnamed register rather than hanging on a reply that never comes.
+local remote = vim.env.SSH_TTY or vim.uv.fs_stat '/.dockerenv' or vim.uv.fs_stat '/run/.containerenv'
+if remote then
+  local osc52 = require 'vim.ui.clipboard.osc52'
+  local from_unnamed = function() return { vim.fn.getreg '"', vim.fn.getregtype '"' } end
+  vim.g.clipboard = {
+    name = 'OSC 52',
+    copy = { ['+'] = osc52.copy '+', ['*'] = osc52.copy '*' },
+    paste = { ['+'] = from_unnamed, ['*'] = from_unnamed },
+  }
+end
+
 vim.g.netrw_browse_split = 0
 vim.g.netrw_banner = 0
 vim.g.netrw_winsize = 25
