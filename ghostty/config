@@ -1,0 +1,68 @@
+# Ghostty config — goes at dotfiles/ghostty/config, linked to ~/.config/ghostty
+#
+# Reload in place with cmd+shift+, (no restart needed).
+# See every option and its default: `ghostty +show-config --default --docs`
+# See every bundled theme:          `ghostty +list-themes`
+
+# --- appearance ------------------------------------------------------------
+
+# Bundled. Matches @ukiyo-theme "kanagawa/dragon" in tmux.
+# Wave and Lotus are also bundled if you want lighter or darker.
+theme = Kanagawa Dragon
+
+font-family = JetBrainsMono Nerd Font
+font-size = 14
+
+# Slightly more room without wasting screen. Bump if it feels cramped.
+window-padding-x = 8
+window-padding-y = 8
+# Keep the padding colour matching the background when the window is resized.
+window-padding-balance = true
+
+cursor-style = block
+mouse-hide-while-typing = true
+
+# --- macOS -----------------------------------------------------------------
+
+# Without this, Option is a dead key for anything the terminal sees: no
+# alt+word motions in fish, no M- bindings. This is the single most important
+# line in the file for your setup.
+#
+# AeroSpace grabs alt-hjkl, alt-1..0, alt-d and friends *before* Ghostty sees
+# them, so there's no conflict — the alt combos AeroSpace doesn't claim still
+# reach the shell.
+macos-option-as-alt = true
+
+# Ghostty 1.3.1 renders tabs wrong on macOS 27 (stacked in the corner, cut in
+# half). Fixed upstream but not in a stable release yet. Uncomment if you hit
+# it; you lose the tab bar styling but the window works.
+# macos-titlebar-style = native
+
+# You run tmux, so Ghostty's own tabs/splits mostly just add a second set of
+# keybinds to remember. Left at defaults rather than disabled — change if they
+# get in the way.
+
+# --- behaviour -------------------------------------------------------------
+
+# tmux owns your scrollback and session state, so closing a surface is cheap.
+confirm-close-surface = false
+
+# New windows open where the old one was.
+window-inherit-working-directory = true
+
+copy-on-select = clipboard
+
+# fish is auto-detected, but being explicit avoids surprises when the login
+# shell changes.
+shell-integration = fish
+shell-integration-features = cursor,sudo,title
+
+# --- quick terminal --------------------------------------------------------
+
+# A drop-down scratch terminal on a global hotkey. Commented out because the
+# obvious binding, cmd+`, is already macOS's "move focus to next window", and
+# most alt combos belong to AeroSpace. ctrl+` is usually free — try it.
+#
+# keybind = global:ctrl+grave_accent=toggle_quick_terminal
+# quick-terminal-position = top
+# quick-terminal-animation-duration = 0.1
