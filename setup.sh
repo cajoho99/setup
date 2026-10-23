@@ -95,6 +95,14 @@ if has_section packages; then
   bold "Installing from Brewfile"
   run brew bundle --file="$DOTFILES/Brewfile"
   ok "brew bundle complete"
+
+  bold "Pi (AI agent harness)"
+  if [ -x "$HOME/.local/bin/pi" ]; then
+    skip "pi already installed: $("$HOME/.local/bin/pi" --version 2>/dev/null || echo unknown)"
+  else
+    run curl -fsSL https://pi.dev/install.sh | sh
+    ok "pi installed"
+  fi
 fi
 
 BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"

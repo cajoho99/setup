@@ -17,7 +17,7 @@ brew "fd"
 brew "eza"
 brew "bat"
 brew "lazygit"
-brew "tree-sitter"
+brew "tree-sitter-cli"
 brew "node"          # LSP servers that ship as npm packages
 brew "bun"
 brew "anomalyco/tap/opencode"
@@ -45,5 +45,7 @@ cask "font-jetbrains-mono-nerd-font"
 
 
 # --- tools -----------------------------------------------------------------
+brew "uv"
 brew "podman"
+brew "podman-compose"
 brew "devcontainer"

@@ -55,6 +55,16 @@ vim.api.nvim_create_autocmd('PackChanged', {
       vim.cmd 'TSUpdate'
       return
     end
+
+    if name == 'markdown-preview.nvim' and vim.fn.executable 'npm' == 1 then
+      -- Use the npm-based server, not mkdp#util#install(): that always
+      -- downloads a prebuilt native binary, and the macOS arm64 one ships
+      -- unsigned, so Gatekeeper kills it on launch (SIGKILL, exit 137).
+      -- The plugin also prefers that binary over node whenever it exists,
+      -- so npm install must be the only build step here.
+      run_build(name, { 'npm', 'install' }, ev.data.path .. '/app')
+      return
+    end
   end,
 })
 
