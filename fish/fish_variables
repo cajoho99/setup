@@ -1,0 +1,3 @@
+# This file contains fish universal variable definitions.
+# VERSION: 3.0
+SETUVAR fish_user_paths:/Users/carl\x2eholmberg/\x2elocal/bin\x1e/Users/carl\x2eholmberg/\x2ecargo/bin\x1e/opt/homebrew/bin\x1e/opt/homebrew/sbin

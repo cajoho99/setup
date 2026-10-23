@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# macOS setup: Homebrew, dotfile symlinks, shell, macOS defaults, key remap.
+# Cross-platform setup: common CLI tooling and dotfile symlinks, plus macOS-only integrations.
 #
 #   ./setup.sh              # run everything
 #   ./setup.sh --dry-run    # print what would happen, change nothing
@@ -26,6 +26,19 @@ set -euo pipefail
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN=0
 SECTIONS="packages rust shell dotfiles tmux macos keyboard"
+
+OS="$(uname -s)"
+IS_MACOS=0
+IS_LINUX=0
+IS_WSL=0
+case "$OS" in
+  Darwin) IS_MACOS=1 ;;
+  Linux)
+    IS_LINUX=1
+    grep -qi microsoft /proc/version 2>/dev/null && IS_WSL=1
+    ;;
+  *) echo "Unsupported OS: $OS" >&2; exit 1 ;;
+esac
 
 for arg in "$@"; do
   case "$arg" in
@@ -74,33 +87,70 @@ link() {
 # ============================================================== packages ===
 
 if has_section packages; then
-  bold "Homebrew"
+  if [ "$IS_MACOS" -eq 1 ]; then
+    bold "Homebrew"
 
-  if ! command -v brew >/dev/null 2>&1; then
-    warn "Homebrew not found — installing (this will prompt for your password)"
-    run /bin/bash -c \
-      "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    if ! command -v brew >/dev/null 2>&1; then
+      warn "Homebrew not found — installing (this will prompt for your password)"
+      run /bin/bash -c \
+        "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    else
+      ok "Homebrew present: $(brew --version | head -1)"
+    fi
+
+    if [ -x /opt/homebrew/bin/brew ]; then
+      eval "$(/opt/homebrew/bin/brew shellenv)"
+    elif [ -x /usr/local/bin/brew ]; then
+      eval "$(/usr/local/bin/brew shellenv)"
+    fi
+    run brew bundle --file="$DOTFILES/Brewfile"
+    ok "brew bundle complete"
   else
-    ok "Homebrew present: $(brew --version | head -1)"
-  fi
+    bold "Linux/WSL packages"
+    if command -v apt-get >/dev/null 2>&1; then
+      run sudo apt-get update
+      run sudo apt-get install -y $(grep -Ev '^[[:space:]]*(#|$)' "$DOTFILES/packages/apt.txt" | tr '\n' ' ')
+      # Debian/Ubuntu rename these binaries to avoid package-name conflicts.
+      run mkdir -p "$HOME/.local/bin"
+      command -v fdfind >/dev/null 2>&1 && link "$(command -v fdfind)" "$HOME/.local/bin/fd"
+      command -v batcat >/dev/null 2>&1 && link "$(command -v batcat)" "$HOME/.local/bin/bat"
+      ok "apt packages installed"
 
-  # Apple silicon installs to /opt/homebrew, Intel to /usr/local. Put it on
-  # PATH for the rest of this script regardless of what the shell had.
-  if [ -x /opt/homebrew/bin/brew ]; then
-    eval "$(/opt/homebrew/bin/brew shellenv)"
-  elif [ -x /usr/local/bin/brew ]; then
-    eval "$(/usr/local/bin/brew shellenv)"
+      # Distribution Neovim packages are commonly too old for this config.
+      # Install the current upstream release in the user account instead.
+      case "$(uname -m)" in
+        x86_64) NVIM_ARCH=x86_64 ;;
+        aarch64|arm64) NVIM_ARCH=arm64 ;;
+        *) NVIM_ARCH=""; warn "no Neovim binary release for $(uname -m)" ;;
+      esac
+      if [ -n "$NVIM_ARCH" ]; then
+        NVIM_TARBALL="/tmp/nvim-linux-$NVIM_ARCH.tar.gz"
+        run curl -fL "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-$NVIM_ARCH.tar.gz" -o "$NVIM_TARBALL"
+        run rm -rf "$HOME/.local/opt/nvim"
+        run mkdir -p "$HOME/.local/opt/nvim"
+        run tar -xzf "$NVIM_TARBALL" -C "$HOME/.local/opt/nvim" --strip-components=1
+        run rm -f "$NVIM_TARBALL"
+        if [ "$DRY_RUN" -eq 1 ]; then
+          run ln -s "$HOME/.local/opt/nvim/bin/nvim" "$HOME/.local/bin/nvim"
+        else
+          link "$HOME/.local/opt/nvim/bin/nvim" "$HOME/.local/bin/nvim"
+        fi
+        ok "current Neovim installed"
+      fi
+    else
+      warn "apt-get not found; install the required packages manually for this Linux distribution"
+    fi
   fi
-
-  bold "Installing from Brewfile"
-  run brew bundle --file="$DOTFILES/Brewfile"
-  ok "brew bundle complete"
 
   bold "Pi (AI agent harness)"
   if [ -x "$HOME/.local/bin/pi" ]; then
     skip "pi already installed: $("$HOME/.local/bin/pi" --version 2>/dev/null || echo unknown)"
   else
-    run curl -fsSL https://pi.dev/install.sh | sh
+    if [ "$DRY_RUN" -eq 1 ]; then
+      printf '  \033[2m$ curl -fsSL https://pi.dev/install.sh | sh\033[0m\n'
+    else
+      curl -fsSL https://pi.dev/install.sh | sh
+    fi
     ok "pi installed"
   fi
 fi
@@ -116,8 +166,12 @@ if has_section rust; then
     skip "rustup already installed: $("$HOME/.cargo/bin/rustc" --version 2>/dev/null || echo unknown)"
   else
     # Official installer; --no-modify-path because dotfiles manages PATH via config.fish
-    run curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-      | sh -s -- -y --no-modify-path
+    if [ "$DRY_RUN" -eq 1 ]; then
+      printf "  \033[2m\$ curl https://sh.rustup.rs | sh -s -- -y --no-modify-path\033[0m\n"
+    else
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        | sh -s -- -y --no-modify-path
+    fi
     ok "rust toolchain installed"
   fi
 fi
@@ -127,7 +181,7 @@ fi
 if has_section shell; then
   bold "Making fish the login shell"
 
-  FISH="$BREW_PREFIX/bin/fish"
+  if [ "$IS_MACOS" -eq 1 ]; then FISH="$BREW_PREFIX/bin/fish"; else FISH="$(command -v fish || echo /usr/bin/fish)"; fi
   if [ ! -x "$FISH" ] && [ "$DRY_RUN" -eq 0 ]; then
     warn "fish not installed yet — run the packages section first"
   else
@@ -139,7 +193,11 @@ if has_section shell; then
       ok "added $FISH to /etc/shells"
     fi
 
-    CURRENT_SHELL="$(dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}')"
+    if [ "$IS_MACOS" -eq 1 ]; then
+      CURRENT_SHELL="$(dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}')"
+    else
+      CURRENT_SHELL="${SHELL:-}"
+    fi
     if [ "$CURRENT_SHELL" = "$FISH" ]; then
       skip "login shell already fish"
     else
@@ -158,8 +216,14 @@ if has_section dotfiles; then
   link "$DOTFILES/fish"              "$HOME/.config/fish"
   link "$DOTFILES/nvim"              "$HOME/.config/nvim"
   link "$DOTFILES/tmux"              "$HOME/.config/tmux"
-  link "$DOTFILES/ghostty"           "$HOME/.config/ghostty"
-  link "$DOTFILES/aerospace"         "$HOME/.config/aerospace"
+  # Ghostty's config is useful on native Linux, but WSL terminals are hosted
+  # by Windows and do not read ~/.config/ghostty inside the distro.
+  if [ "$IS_WSL" -eq 0 ]; then
+    link "$DOTFILES/ghostty" "$HOME/.config/ghostty"
+  fi
+  if [ "$IS_MACOS" -eq 1 ]; then
+    link "$DOTFILES/aerospace" "$HOME/.config/aerospace"
+  fi
   link "$DOTFILES/tmux-sessionizer"  "$HOME/.config/tmux-sessionizer"
 
   bold "Installing scripts to ~/.local/bin"
@@ -199,7 +263,7 @@ fi
 
 # ================================================================= macOS ===
 
-if has_section macos; then
+if has_section macos && [ "$IS_MACOS" -eq 1 ]; then
   bold "macOS defaults"
 
   # Dock
@@ -228,7 +292,7 @@ fi
 
 # ============================================================== keyboard ===
 
-if has_section keyboard; then
+if has_section keyboard && [ "$IS_MACOS" -eq 1 ]; then
   bold "Swapping Escape and Caps Lock"
 
   # hidutil mappings do not survive a reboot, so this goes in a LaunchAgent
@@ -270,6 +334,7 @@ fi
 # ================================================================== done ===
 
 bold "Done"
+if [ "$IS_MACOS" -eq 1 ]; then
 cat <<'NEXTEOF'
   Manual steps that can't be scripted:
 
@@ -289,3 +354,13 @@ cat <<'NEXTEOF'
   Re-run any single section, e.g.:
      ./setup.sh macos
 NEXTEOF
+else
+  if [ "$IS_WSL" -eq 1 ]; then
+    cat <<'NEXTEOF'
+  WSL setup complete. Configure your Windows terminal/font on the Windows side;
+  AeroSpace, macOS defaults, keyboard remapping, and Ghostty were skipped.
+NEXTEOF
+  else
+    printf '  Linux setup complete; macOS-only sections were skipped.\n'
+  fi
+fi

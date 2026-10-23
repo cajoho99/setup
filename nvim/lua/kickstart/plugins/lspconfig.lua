@@ -192,8 +192,10 @@ for name, server in pairs(servers) do
   vim.lsp.enable(name)
 end
 
-local dotnet_root = '/opt/homebrew/opt/dotnet/libexec'
-if vim.uv.fs_stat(dotnet_root) then
+local dotnet_executable = vim.fn.exepath 'dotnet'
+local dotnet_realpath = dotnet_executable ~= '' and vim.uv.fs_realpath(dotnet_executable) or nil
+local dotnet_root = vim.env.DOTNET_ROOT or (dotnet_realpath and vim.fs.dirname(dotnet_realpath))
+if dotnet_root and vim.uv.fs_stat(dotnet_root) then
   require('roslyn').setup {}
   vim.lsp.config('roslyn', { cmd_env = { DOTNET_ROOT = dotnet_root } })
 end
